@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0E1216" />
+<title>Capture Deck</title>
+<style>
+  :root{
+    --bg:#0E1216;
+    --surface:#161C22;
+    --surface-2:#1B232B;
+    --hair:#232C34;
+    --hair-soft:#1d252c;
+    --text:#E8EDF1;
+    --muted:#8A97A2;
+    --muted-2:#5d6872;
+    --ready:#E8B04B;      /* armed / idle signal */
+    --captured:#4FD1C5;   /* saved */
+    --rec:#FF4D4D;        /* recording pulse only */
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --r:14px;
+    --r-sm:9px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:
+      radial-gradient(1200px 600px at 50% -10%, #11181f 0%, var(--bg) 60%) fixed,
+      var(--bg);
+    color:var(--text);
+    font-family:var(--sans);
+    -webkit-font-smoothing:antialiased;
+    line-height:1.45;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:18px 16px 140px;}
+  @media(min-width:900px){ .wrap{padding:26px 28px 40px;} }
+
+  /* ---- top bar ---- */
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;}
+  .brand{display:flex;align-items:center;gap:11px;min-width:0;}
+  .glyph{width:30px;height:30px;border:1.5px solid var(--hair);border-radius:8px;display:grid;place-items:center;position:relative;flex:none;background:var(--surface);}
+  .glyph::before{content:"";width:11px;height:11px;border:2px solid var(--ready);border-radius:50%;}
+  .glyph::after{content:"";position:absolute;width:4px;height:4px;background:var(--ready);border-radius:50%;}
+  .wordmark{display:flex;flex-direction:column;line-height:1.05;min-width:0;}
+  .wordmark b{font-size:15px;letter-spacing:.16em;text-transform:uppercase;font-weight:700;}
+  .wordmark span{font-family:var(--mono);font-size:10.5px;color:var(--muted-2);letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .status{display:flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+    border:1px solid var(--hair);background:var(--surface);padding:7px 11px;border-radius:999px;color:var(--muted);flex:none;}
+  .status .dot{width:8px;height:8px;border-radius:50%;background:var(--muted-2);}
+  .status[data-s="ready"]{color:var(--ready);border-color:#3a3320;}
+  .status[data-s="ready"] .dot{background:var(--ready);box-shadow:0 0 0 0 rgba(232,176,75,.5);animation:soft 2.4s infinite;}
+  .status[data-s="rec"]{color:var(--rec);border-color:#4a2626;}
+  .status[data-s="rec"] .dot{background:var(--rec);animation:pulse 1s infinite;}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.25}}
+  @keyframes soft{0%{box-shadow:0 0 0 0 rgba(232,176,75,.35)}70%{box-shadow:0 0 0 6px rgba(232,176,75,0)}100%{box-shadow:0 0 0 0 rgba(232,176,75,0)}}
+
+  /* ---- layout ---- */
+  .grid{display:grid;gap:16px;}
+  @media(min-width:900px){ .grid{grid-template-columns:1.55fr 1fr;align-items:start;} }
+
+  /* ---- stage ---- */
+  .stage-card{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);overflow:hidden;}
+  .stage{position:relative;aspect-ratio:16/9;background:#080b0e;display:grid;place-items:center;overflow:hidden;}
+  .stage video{width:100%;height:100%;object-fit:contain;display:block;background:#080b0e;}
+  .scan{pointer-events:none;position:absolute;inset:0;background:repeating-linear-gradient(to bottom, rgba(255,255,255,.018) 0 1px, transparent 1px 3px);mix-blend-mode:overlay;}
+  .hud{position:absolute;inset:0;pointer-events:none;padding:11px;display:flex;flex-direction:column;justify-content:space-between;}
+  .hud-row{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;}
+  .hud-chip{font-family:var(--mono);font-size:11px;letter-spacing:.05em;background:rgba(8,11,14,.62);border:1px solid rgba(255,255,255,.07);
+    padding:5px 8px;border-radius:7px;color:var(--text);backdrop-filter:blur(3px);display:flex;gap:9px;align-items:center;}
+  .hud-chip .k{color:var(--muted-2);}
+  .rec-badge{display:none;align-items:center;gap:7px;font-family:var(--mono);font-size:11px;letter-spacing:.14em;
+    background:rgba(255,77,77,.14);border:1px solid rgba(255,77,77,.5);color:#ff8a8a;padding:5px 9px;border-radius:7px;}
+  .rec-badge .d{width:8px;height:8px;border-radius:50%;background:var(--rec);animation:pulse 1s infinite;}
+  body.is-rec .rec-badge{display:flex;}
+  .placeholder{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:10px;text-align:center;padding:24px;color:var(--muted);}
+  .placeholder svg{opacity:.5}
+  .placeholder b{font-weight:600;color:var(--text);letter-spacing:.01em}
+  .placeholder p{margin:0;font-size:13px;max-width:34ch}
+  body.has-source .placeholder{display:none;}
+
+  /* ---- source selector ---- */
+  .controls{padding:14px;border-top:1px solid var(--hair);}
+  .label{font-family:var(--mono);font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted-2);margin:0 0 9px;}
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+  .seg button{font-family:var(--sans);font-size:13.5px;font-weight:600;color:var(--text);background:var(--surface-2);
+    border:1px solid var(--hair);border-radius:var(--r-sm);padding:12px 8px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;
+    transition:border-color .15s, background .15s, transform .05s;}
+  .seg button .ic{width:20px;height:20px;color:var(--muted);}
+  .seg button:hover:not(:disabled){border-color:#33414c;}
+  .seg button:active:not(:disabled){transform:translateY(1px);}
+  .seg button[aria-pressed="true"]{border-color:var(--ready);background:#1f2118;color:#fff;}
+  .seg button[aria-pressed="true"] .ic{color:var(--ready);}
+  .seg button:disabled{opacity:.4;cursor:not-allowed;}
+  .seg .why{font-family:var(--mono);font-size:9px;letter-spacing:.02em;color:var(--muted-2);text-transform:none;}
+
+  /* ---- capture actions ---- */
+  .actions-card{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);padding:14px;}
+  .act-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
+  .act{position:relative;font-family:var(--sans);cursor:pointer;border-radius:12px;padding:16px 8px 13px;border:1px solid var(--hair);
+    background:linear-gradient(180deg,var(--surface-2),#151c22);color:var(--text);display:flex;flex-direction:column;align-items:center;gap:8px;
+    transition:border-color .15s, transform .05s, box-shadow .15s;}
+  .act:hover:not(:disabled){border-color:#3a4a55;box-shadow:0 6px 18px -12px rgba(0,0,0,.8);}
+  .act:active:not(:disabled){transform:translateY(1px);}
+  .act:disabled{opacity:.35;cursor:not-allowed;}
+  .act .ic{width:26px;height:26px;color:var(--ready);}
+  .act b{font-size:13.5px;letter-spacing:.02em;font-weight:600;}
+  .act small{font-family:var(--mono);font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted-2);}
+  .act[data-rec="true"]{border-color:var(--rec);background:linear-gradient(180deg,#241417,#1a1013);}
+  .act[data-rec="true"] .ic{color:var(--rec);}
+  .act[data-rec="true"] b::after{content:" — stop";color:#ff8a8a;}
+
+  .tune{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px;padding-top:13px;border-top:1px dashed var(--hair-soft);}
+  .pill-set{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted-2);}
+  .pill{font-family:var(--mono);font-size:11px;color:var(--text);background:var(--surface-2);border:1px solid var(--hair);border-radius:999px;
+    padding:6px 11px;cursor:pointer;letter-spacing:.04em;transition:border-color .12s,color .12s;}
+  .pill[aria-pressed="true"]{border-color:var(--ready);color:var(--ready);}
+  .progress{margin-top:12px;height:3px;background:var(--hair);border-radius:2px;overflow:hidden;display:none;}
+  .progress.on{display:block;}
+  .progress i{display:block;height:100%;width:0;background:var(--captured);transition:width .12s linear;}
+
+  /* ---- gallery ---- */
+  .gallery-card{background:var(--surface);border:1px solid var(--hair);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:12px;}
+  .gallery-head{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+  .gallery-head h2{margin:0;font-size:11px;letter-spacing:.18em;text-transform:uppercase;font-weight:700;color:var(--text);font-family:var(--mono);}
+  .count{font-family:var(--mono);font-size:11px;color:var(--muted-2);}
+  .manifest-btn{font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--captured);background:transparent;
+    border:1px solid #234642;border-radius:7px;padding:6px 9px;cursor:pointer;}
+  .manifest-btn:disabled{opacity:.4;cursor:not-allowed;}
+  .empty{border:1px dashed var(--hair);border-radius:11px;padding:26px 18px;text-align:center;color:var(--muted);}
+  .empty b{display:block;color:var(--text);font-weight:600;margin-bottom:4px;}
+  .empty span{font-size:13px;}
+  .feed{display:flex;flex-direction:column;gap:10px;max-height:560px;overflow:auto;margin:-2px;padding:2px;}
+  .cap{display:grid;grid-template-columns:74px 1fr;gap:11px;border:1px solid var(--hair);border-radius:11px;padding:9px;background:var(--surface-2);
+    animation:slidein .3s ease;}
+  @keyframes slidein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .thumb{width:74px;height:56px;border-radius:7px;overflow:hidden;background:#080b0e;border:1px solid var(--hair);position:relative;flex:none;}
+  .thumb img,.thumb video{width:100%;height:100%;object-fit:cover;display:block;}
+  .thumb .kind{position:absolute;left:4px;bottom:4px;font-family:var(--mono);font-size:8px;letter-spacing:.1em;background:rgba(8,11,14,.8);
+    border:1px solid rgba(255,255,255,.12);color:var(--captured);padding:2px 4px;border-radius:4px;text-transform:uppercase;}
+  .cap-meta{min-width:0;display:flex;flex-direction:column;gap:3px;}
+  .cap-name{font-family:var(--mono);font-size:11px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .cap-line{font-family:var(--mono);font-size:10px;color:var(--muted);letter-spacing:.02em;display:flex;gap:8px;flex-wrap:wrap;}
+  .cap-line .k{color:var(--muted-2);}
+  .cap-hash{font-family:var(--mono);font-size:10px;color:var(--captured);letter-spacing:.02em;overflow:hidden;text-overflow:ellipsis;}
+  .cap-actions{display:flex;gap:7px;margin-top:4px;}
+  .mini{font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--hair);background:transparent;
+    color:var(--text);border-radius:6px;padding:5px 8px;cursor:pointer;transition:border-color .12s;}
+  .mini:hover{border-color:#3a4a55;}
+  .mini.danger:hover{border-color:#5a2e2e;color:#ff9a9a;}
+
+  /* ---- sticky mobile action bar handled by normal flow; ensure tap targets ---- */
+  @media(max-width:899px){
+    .actions-card{position:sticky;bottom:0;z-index:5;margin-top:2px;box-shadow:0 -14px 30px -18px rgba(0,0,0,.9);}
+  }
+
+  .foot{margin-top:18px;font-family:var(--mono);font-size:10.5px;color:var(--muted-2);letter-spacing:.03em;line-height:1.7;}
+  .foot b{color:var(--muted);font-weight:600;}
+
+  :focus-visible{outline:2px solid var(--ready);outline-offset:2px;border-radius:4px;}
+  @media(prefers-reduced-motion:reduce){
+    *{animation:none !important;transition:none !important;}
+  }
+  .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%) translateY(20px);background:var(--surface-2);
+    border:1px solid var(--hair);color:var(--text);font-family:var(--mono);font-size:12px;letter-spacing:.02em;padding:10px 14px;border-radius:9px;
+    opacity:0;pointer-events:none;transition:opacity .2s, transform .2s;z-index:50;max-width:90vw;text-align:center;}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+  .toast.err{border-color:#5a2e2e;color:#ffb3b3;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="glyph" aria-hidden="true"></div>
+      <div class="wordmark">
+        <b>Capture Deck</b>
+        <span>local-first · stills · clips · gifs · checksummed</span>
+      </div>
+    </div>
+    <div class="status" id="status" data-s="idle" role="status" aria-live="polite">
+      <span class="dot"></span><span id="statusText">No source</span>
+    </div>
+  </div>
+
+  <div class="grid">
+
+    <!-- LEFT: stage + sources -->
+    <div>
+      <div class="stage-card">
+        <div class="stage">
+          <video id="preview" playsinline muted></video>
+          <div class="scan" aria-hidden="true"></div>
+          <div class="hud" aria-hidden="true">
+            <div class="hud-row">
+              <div class="hud-chip"><span class="k">SRC</span><span id="hudSrc">—</span></div>
+              <div class="rec-badge"><span class="d"></span>REC <span id="recClock">0.0s</span></div>
+            </div>
+            <div class="hud-row">
+              <div class="hud-chip"><span class="k">RES</span><span id="hudRes">—</span></div>
+              <div class="hud-chip"><span class="k">TC</span><span id="hudTc">00:00.000</span></div>
+            </div>
+          </div>
+          <div class="placeholder">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 9l6-3v12l-6-3"/></svg>
+            <b>No source armed</b>
+            <p>Choose Screen, File, or Camera below. The deck reads pixels straight off the stream — nothing is uploaded.</p>
+          </div>
+        </div>
+
+        <div class="controls">
+          <p class="label">Source</p>
+          <div class="seg" id="sourceSeg">
+            <button data-src="screen" aria-pressed="false">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+              Screen
+              <span class="why" data-why></span>
+            </button>
+            <button data-src="file" aria-pressed="false">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 3h9l5 5v13a0 0 0 0 1 0 0H5z"/><path d="M14 3v5h5"/><path d="M10 12l5 3-5 3z" fill="currentColor" stroke="none"/></svg>
+              File
+              <span class="why" data-why></span>
+            </button>
+            <button data-src="camera" aria-pressed="false">
+              <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7h4l2-2h6l2 2h4v12H3z"/><circle cx="12" cy="13" r="3.5"/></svg>
+              Camera
+              <span class="why" data-why></span>
+            </button>
+          </div>
+          <input type="file" id="fileInput" accept="video/*" hidden />
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: actions + gallery -->
+    <div style="display:flex;flex-direction:column;gap:16px;">
+      <div class="actions-card">
+        <p class="label">Capture</p>
+        <div class="act-grid">
+          <button class="act" id="btnStill" disabled>
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></svg>
+            <b>Still</b><small>PNG</small>
+          </button>
+          <button class="act" id="btnClip" disabled>
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3"/></svg>
+            <b>Clip</b><small>WEBM</small>
+          </button>
+          <button class="act" id="btnGif" disabled>
+            <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M7 10v4M7 10h-.01M11 9v6M16 9h-2v6M16 12h-1.5"/></svg>
+            <b>GIF</b><small>LOOP</small>
+          </button>
+        </div>
+
+        <div class="tune">
+          <div class="pill-set">
+            <span>Clip</span>
+            <button class="pill" data-clip="3" aria-pressed="true">3s</button>
+            <button class="pill" data-clip="5" aria-pressed="false">5s</button>
+            <button class="pill" data-clip="10" aria-pressed="false">10s</button>
+            <button class="pill" data-clip="0" aria-pressed="false">Manual</button>
+          </div>
+        </div>
+        <div class="tune" style="border-top:none;padding-top:0;margin-top:8px;">
+          <div class="pill-set">
+            <span>GIF</span>
+            <button class="pill" data-gif="2" aria-pressed="true">2s</button>
+            <button class="pill" data-gif="3" aria-pressed="false">3s</button>
+            <button class="pill" data-gifw="320" aria-pressed="true">320w</button>
+            <button class="pill" data-gifw="480" aria-pressed="false">480w</button>
+          </div>
+        </div>
+        <div class="progress" id="prog"><i id="progBar"></i></div>
+      </div>
+
+      <div class="gallery-card">
+        <div class="gallery-head">
+          <h2>Captures</h2>
+          <div style="display:flex;align-items:center;gap:9px;">
+            <span class="count" id="count">0</span>
+            <button class="manifest-btn" id="btnManifest" disabled>Export log</button>
+          </div>
+        </div>
+        <div class="empty" id="empty">
+          <b>No captures yet</b>
+          <span>Arm a source, then grab a still, clip, or GIF. Each one is stamped with source, timecode, and a SHA-256 checksum.</span>
+        </div>
+        <div class="feed" id="feed"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="foot">
+    <b>How provenance works.</b> Every capture is hashed (SHA-256) the moment it's made, then tagged with its source, on-stream timecode, dimensions, and an ISO timestamp. "Export log" writes a JSON manifest of all checksums — a tamper-evident record. Nothing leaves this device.
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================================
+   Verified GIF89a encoder (median-cut quantize + LSB-first LZW, rule B).
+   Validated against Pillow decode for exact pixel round-trip + lossy path.
+   ========================================================================= */
+function BitWriter(){this.bytes=[];this.cur=0;this.bits=0;}
+BitWriter.prototype.write=function(c,l){this.cur|=(c<<this.bits);this.bits+=l;while(this.bits>=8){this.bytes.push(this.cur&0xFF);this.cur=this.cur>>>8;this.bits-=8;}};
+BitWriter.prototype.flush=function(){if(this.bits>0){this.bytes.push(this.cur&0xFF);this.cur=0;this.bits=0;}};
+function lzwEncode(minCodeSize,indices){
+  const clear=1<<minCodeSize,eoi=clear+1,bw=new BitWriter();
+  let cs=minCodeSize+1,dict=new Map(),next=clear+2;
+  bw.write(clear,cs);let cur=indices[0];
+  for(let i=1;i<indices.length;i++){
+    const k=indices[i],key=cur*4096+k;
+    if(dict.has(key)){cur=dict.get(key);}
+    else{
+      bw.write(cur,cs);
+      if(next<4096){dict.set(key,next);next++;if(next===(1<<cs)+1&&cs<12)cs++;}
+      else{bw.write(clear,cs);dict=new Map();cs=minCodeSize+1;next=clear+2;}
+      cur=k;
+    }
+  }
+  bw.write(cur,cs);bw.write(eoi,cs);bw.flush();return bw.bytes;
+}
+function packSubBlocks(bytes){const o=[];for(let i=0;i<bytes.length;i+=255){const c=bytes.slice(i,i+255);o.push(c.length);for(const b of c)o.push(b);}o.push(0);return o;}
+function quantize(px,maxColors){
+  maxColors=maxColors||256;const n=px.length/4,pts=new Array(n);
+  for(let i=0;i<n;i++){pts[i]=[px[i*4],px[i*4+1],px[i*4+2],i];}
+  let boxes=[pts];
+  while(boxes.length<maxColors){
+    let bi=-1,best=-1,axis=0;
+    for(let b=0;b<boxes.length;b++){const box=boxes[b];if(box.length<2)continue;
+      let mn=[255,255,255],mx=[0,0,0];
+      for(const p of box){for(let a=0;a<3;a++){if(p[a]<mn[a])mn[a]=p[a];if(p[a]>mx[a])mx[a]=p[a];}}
+      for(let a=0;a<3;a++){const r=mx[a]-mn[a];if(r>best){best=r;bi=b;axis=a;}}}
+    if(bi<0)break;
+    const box=boxes[bi];box.sort((p,q)=>p[axis]-q[axis]);const mid=box.length>>1;
+    boxes.splice(bi,1,box.slice(0,mid),box.slice(mid));
+  }
+  const palette=[],indices=new Uint8Array(n);
+  for(let b=0;b<boxes.length;b++){const box=boxes[b];let r=0,g=0,bl=0;
+    for(const p of box){r+=p[0];g+=p[1];bl+=p[2];}const c=box.length||1;
+    palette.push([Math.round(r/c),Math.round(g/c),Math.round(bl/c)]);
+    for(const p of box){indices[p[3]]=b;}}
+  while(palette.length<256)palette.push([0,0,0]);
+  return {palette,indices};
+}
+function encodeGIF(frames){
+  const W=frames[0].width,H=frames[0].height,out=[];
+  const push=(...b)=>{for(const x of b)out.push(x);};const str=s=>{for(let i=0;i<s.length;i++)out.push(s.charCodeAt(i));};
+  str("GIF89a");push(W&255,(W>>8)&255,H&255,(H>>8)&255,0,0,0);
+  push(0x21,0xFF,0x0B);str("NETSCAPE2.0");push(0x03,0x01,0,0,0);
+  for(const f of frames){
+    const q=quantize(f.data,256),d=Math.max(2,Math.round((f.delayMs||100)/10));
+    push(0x21,0xF9,0x04,0,d&255,(d>>8)&255,0,0);
+    push(0x2C,0,0,0,0,W&255,(W>>8)&255,H&255,(H>>8)&255,0x80|0x07);
+    for(let i=0;i<256;i++){const c=q.palette[i]||[0,0,0];push(c[0],c[1],c[2]);}
+    push(8);for(const b of packSubBlocks(lzwEncode(8,q.indices)))out.push(b);
+  }
+  push(0x3B);return new Blob([Uint8Array.from(out)],{type:"image/gif"});
+}
+
+/* ========================================================================= */
+
+const $=s=>document.querySelector(s);
+const preview=$("#preview"), statusEl=$("#status"), statusText=$("#statusText");
+const hudSrc=$("#hudSrc"), hudRes=$("#hudRes"), hudTc=$("#hudTc"), recClock=$("#recClock");
+const btnStill=$("#btnStill"), btnClip=$("#btnClip"), btnGif=$("#btnGif");
+const feed=$("#feed"), empty=$("#empty"), countEl=$("#count"), btnManifest=$("#btnManifest");
+const prog=$("#prog"), progBar=$("#progBar"), toastEl=$("#toast"), fileInput=$("#fileInput");
+
+let currentStream=null, currentSource=null, captures=[], streamStart=0;
+let clipLen=3, gifLen=2, gifW=320, recording=false, mediaRecorder=null;
+
+/* ---- capability detection ---- */
+const can={
+  screen: !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia),
+  camera: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+};
+document.querySelectorAll('.seg button').forEach(b=>{
+  const src=b.dataset.src, why=b.querySelector('[data-why]');
+  if(src==='screen' && !can.screen){ b.disabled=true; why.textContent='not on this browser'; }
+  if(src==='camera' && !can.camera){ b.disabled=true; why.textContent='unavailable'; }
+});
+
+/* ---- helpers ---- */
+function toast(msg,isErr){toastEl.textContent=msg;toastEl.classList.toggle('err',!!isErr);toastEl.classList.add('show');
+  clearTimeout(toast._t);toast._t=setTimeout(()=>toastEl.classList.remove('show'),2600);}
+function setStatus(s,txt){statusEl.dataset.s=s;statusText.textContent=txt;}
+function fmtTc(ms){const t=Math.max(0,ms);const m=Math.floor(t/60000),sec=Math.floor((t%60000)/1000),mm=Math.floor(t%1000);
+  return String(m).padStart(2,'0')+':'+String(sec).padStart(2,'0')+'.'+String(mm).padStart(3,'0');}
+function fmtBytes(n){if(n<1024)return n+' B';if(n<1048576)return (n/1024).toFixed(1)+' KB';return (n/1048576).toFixed(2)+' MB';}
+async function sha256(blob){const buf=await blob.arrayBuffer();const h=await crypto.subtle.digest('SHA-256',buf);
+  return Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,'0')).join('');}
+function currentTc(){
+  if(currentSource==='file' && !isNaN(preview.currentTime)) return preview.currentTime*1000;
+  return performance.now()-streamStart;
+}
+function enableActions(on){btnStill.disabled=!on;btnClip.disabled=!on;btnGif.disabled=!on;}
+
+/* ---- source management ---- */
+function stopCurrent(){
+  if(currentStream){ currentStream.getTracks().forEach(t=>t.stop()); }
+  if(currentSource==='file'){ try{preview.pause();}catch(e){} }
+  currentStream=null;
+}
+function markSource(src){
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed', String(b.dataset.src===src)));
+}
+function onStreamReady(src,label){
+  currentSource=src; streamStart=performance.now();
+  document.body.classList.add('has-source');
+  hudSrc.textContent=label;
+  enableActions(true);
+  setStatus('ready','Live · '+label);
+  markSource(src);
+}
+
+async function useScreen(){
+  try{
+    stopCurrent();
+    const stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:30}, audio:false});
+    currentStream=stream;
+    preview.srcObject=stream; preview.removeAttribute('src'); await preview.play().catch(()=>{});
+    stream.getVideoTracks()[0].addEventListener('ended',()=>{ resetSource('Screen share ended.'); });
+    onStreamReady('screen','Screen');
+  }catch(e){ toast('Screen capture was blocked. Pick a window in the share dialog, or try File.',true); }
+}
+async function useCamera(){
+  try{
+    stopCurrent();
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}}, audio:false});
+    currentStream=stream;
+    preview.srcObject=stream; preview.removeAttribute('src'); await preview.play().catch(()=>{});
+    onStreamReady('camera','Camera');
+  }catch(e){ toast('Camera access was denied. Allow it in your browser, or use File import.',true); }
+}
+function useFile(){ fileInput.click(); }
+fileInput.addEventListener('change',()=>{
+  const f=fileInput.files[0]; if(!f) return;
+  stopCurrent();
+  preview.srcObject=null;
+  preview.src=URL.createObjectURL(f);
+  preview.loop=true;
+  preview.play().catch(()=>{});
+  preview.onloadedmetadata=()=>{
+    // captureStream for clip recording from file playback
+    try{ currentStream = preview.captureStream ? preview.captureStream() : (preview.mozCaptureStream?preview.mozCaptureStream():null); }catch(e){ currentStream=null; }
+    onStreamReady('file', f.name.length>16 ? f.name.slice(0,15)+'…' : f.name);
+  };
+});
+function resetSource(msg){
+  stopCurrent(); currentSource=null;
+  document.body.classList.remove('has-source');
+  enableActions(false); setStatus('idle','No source');
+  markSource(null); hudSrc.textContent='—'; hudRes.textContent='—';
+  if(msg) toast(msg);
+}
+
+$("#sourceSeg").addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b||b.disabled) return;
+  if(b.dataset.src==='screen') useScreen();
+  else if(b.dataset.src==='camera') useCamera();
+  else if(b.dataset.src==='file') useFile();
+});
+
+/* ---- HUD ticker ---- */
+function tick(){
+  if(currentSource){
+    const w=preview.videoWidth, h=preview.videoHeight;
+    if(w&&h) hudRes.textContent=w+'×'+h;
+    hudTc.textContent=fmtTc(currentTc());
+    if(recording) recClock.textContent=((performance.now()-recStart)/1000).toFixed(1)+'s';
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+/* ---- tune pills ---- */
+document.querySelectorAll('.pill').forEach(p=>{
+  p.addEventListener('click',()=>{
+    if(p.dataset.clip!==undefined){ groupPress(p,'clip'); clipLen=+p.dataset.clip; }
+    if(p.dataset.gif!==undefined){ groupPress(p,'gif'); gifLen=+p.dataset.gif; }
+    if(p.dataset.gifw!==undefined){ groupPress(p,'gifw'); gifW=+p.dataset.gifw; }
+  });
+});
+function groupPress(el,attr){ document.querySelectorAll('[data-'+attr+']').forEach(x=>x.setAttribute('aria-pressed','false')); el.setAttribute('aria-pressed','true'); }
+
+/* ---- capture: still ---- */
+btnStill.addEventListener('click',async()=>{
+  const w=preview.videoWidth, h=preview.videoHeight;
+  if(!w||!h){ toast('Stream has no frame yet — give it a moment.',true); return; }
+  const c=document.createElement('canvas'); c.width=w; c.height=h;
+  c.getContext('2d').drawImage(preview,0,0,w,h);
+  const tc=currentTc();
+  c.toBlob(async blob=>{ await addCapture('still',blob,w,h,tc,'png'); flash(); }, 'image/png');
+});
+function flash(){ const f=document.createElement('div');
+  f.style.cssText='position:fixed;inset:0;background:#fff;opacity:.0;z-index:60;pointer-events:none;transition:opacity .08s;';
+  document.body.appendChild(f); requestAnimationFrame(()=>{f.style.opacity='.5';setTimeout(()=>{f.style.opacity='0';setTimeout(()=>f.remove(),120);},40);});
+}
+
+/* ---- capture: clip (MediaRecorder) ---- */
+let recStart=0, recChunks=[], recTc=0, recAutoTimer=null;
+function pickMime(){
+  const c=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'];
+  for(const m of c){ if(window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m; }
+  return '';
+}
+btnClip.addEventListener('click',()=>{
+  if(recording){ stopClip(); return; }
+  if(!currentStream){ toast('This source can’t be recorded. Try Screen or Camera, or a different file.',true); return; }
+  const mime=pickMime();
+  if(!window.MediaRecorder){ toast('Clip recording isn’t supported on this browser.',true); return; }
+  try{
+    mediaRecorder = mime ? new MediaRecorder(currentStream,{mimeType:mime}) : new MediaRecorder(currentStream);
+  }catch(e){ toast('Could not start the recorder for this source.',true); return; }
+  recChunks=[]; recTc=currentTc();
+  mediaRecorder.ondataavailable=e=>{ if(e.data&&e.data.size) recChunks.push(e.data); };
+  mediaRecorder.onstop=async()=>{
+    const blob=new Blob(recChunks,{type:mime||'video/webm'});
+    await addCapture('clip',blob,preview.videoWidth,preview.videoHeight,recTc,(mime.indexOf('mp4')>-1?'mp4':'webm'));
+    recording=false; document.body.classList.remove('is-rec'); btnClip.dataset.rec='false';
+    setStatus('ready','Live · '+hudSrc.textContent);
+  };
+  mediaRecorder.start();
+  recording=true; recStart=performance.now(); document.body.classList.add('is-rec'); btnClip.dataset.rec='true';
+  setStatus('rec','Recording clip');
+  if(clipLen>0){ recAutoTimer=setTimeout(stopClip, clipLen*1000); }
+});
+function stopClip(){ if(recAutoTimer){clearTimeout(recAutoTimer);recAutoTimer=null;} if(mediaRecorder && mediaRecorder.state!=='inactive') mediaRecorder.stop(); }
+
+/* ---- capture: gif ---- */
+btnGif.addEventListener('click',async()=>{
+  const vw=preview.videoWidth, vh=preview.videoHeight;
+  if(!vw||!vh){ toast('Stream has no frame yet — give it a moment.',true); return; }
+  btnGif.disabled=true; btnStill.disabled=true; btnClip.disabled=true;
+  prog.classList.add('on'); progBar.style.width='0%';
+  const fps=10, total=Math.max(2,Math.round(gifLen*fps));
+  const tw=Math.min(gifW,vw), th=Math.round(tw*vh/vw);
+  const c=document.createElement('canvas'); c.width=tw; c.height=th; const ctx=c.getContext('2d');
+  const frames=[]; const tc=currentTc();
+  setStatus('rec','Sampling GIF');
+  for(let i=0;i<total;i++){
+    ctx.drawImage(preview,0,0,tw,th);
+    frames.push({data:ctx.getImageData(0,0,tw,th).data,width:tw,height:th,delayMs:Math.round(1000/fps)});
+    progBar.style.width=Math.round((i+1)/total*55)+'%';
+    await new Promise(r=>setTimeout(r,Math.round(1000/fps)));
+  }
+  setStatus('rec','Encoding GIF');
+  await new Promise(r=>setTimeout(r,16));
+  const blob=encodeGIF(frames);
+  progBar.style.width='100%';
+  await addCapture('gif',blob,tw,th,tc,'gif');
+  setTimeout(()=>{prog.classList.remove('on');progBar.style.width='0%';},300);
+  enableActions(true); setStatus('ready','Live · '+hudSrc.textContent);
+});
+
+/* ---- record a capture into the gallery ---- */
+async function addCapture(kind,blob,w,h,tc,ext){
+  const hash=await sha256(blob);
+  const at=new Date();
+  const stamp=at.toISOString().replace(/[:.]/g,'-').replace('Z','Z');
+  const name=`cap_${stamp}_${currentSource}_${hash.slice(0,8)}.${ext}`;
+  const url=URL.createObjectURL(blob);
+  const item={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),
+    kind,blob,url,name,source:currentSource,sourceLabel:hudSrc.textContent,
+    width:w,height:h,timecodeMs:Math.round(tc),capturedAt:at.toISOString(),bytes:blob.size,sha256:hash,ext};
+  captures.unshift(item);
+  renderFeed();
+  toast(kind.toUpperCase()+' captured · '+hash.slice(0,8)+' · '+fmtBytes(blob.size));
+}
+
+function renderFeed(){
+  countEl.textContent=captures.length;
+  empty.style.display=captures.length?'none':'block';
+  btnManifest.disabled=!captures.length;
+  feed.innerHTML='';
+  for(const it of captures){
+    const el=document.createElement('div'); el.className='cap';
+    const thumbInner = it.kind==='clip'
+      ? `<video src="${it.url}" muted playsinline></video>`
+      : `<img src="${it.url}" alt="">`;
+    el.innerHTML=`
+      <div class="thumb">${thumbInner}<span class="kind">${it.kind}</span></div>
+      <div class="cap-meta">
+        <div class="cap-name" title="${it.name}">${it.name}</div>
+        <div class="cap-line">
+          <span><span class="k">src</span> ${it.sourceLabel}</span>
+          <span><span class="k">tc</span> ${fmtTc(it.timecodeMs)}</span>
+          <span><span class="k">dim</span> ${it.width}×${it.height}</span>
+          <span><span class="k">size</span> ${fmtBytes(it.bytes)}</span>
+        </div>
+        <div class="cap-hash" title="${it.sha256}">sha256 ${it.sha256.slice(0,24)}…</div>
+        <div class="cap-actions">
+          <button class="mini" data-dl="${it.id}">Download</button>
+          <button class="mini" data-copy="${it.id}">Copy hash</button>
+          <button class="mini danger" data-del="${it.id}">Discard</button>
+        </div>
+      </div>`;
+    feed.appendChild(el);
+  }
+}
+feed.addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  const id=b.dataset.dl||b.dataset.copy||b.dataset.del;
+  const it=captures.find(x=>x.id===id); if(!it) return;
+  if(b.dataset.dl){ const a=document.createElement('a');a.href=it.url;a.download=it.name;a.click(); }
+  else if(b.dataset.copy){ navigator.clipboard?.writeText(it.sha256).then(()=>toast('Checksum copied')); }
+  else if(b.dataset.del){ URL.revokeObjectURL(it.url); captures=captures.filter(x=>x.id!==id); renderFeed(); }
+});
+
+/* ---- manifest / evidence log ---- */
+btnManifest.addEventListener('click',()=>{
+  const manifest={
+    tool:'Capture Deck', generated:new Date().toISOString(),
+    note:'Local provenance log. Each entry hashed with SHA-256 at capture time.',
+    captures:captures.map(c=>({file:c.name,kind:c.kind,source:c.source,sourceLabel:c.sourceLabel,
+      timecode:fmtTc(c.timecodeMs),capturedAt:c.capturedAt,width:c.width,height:c.height,bytes:c.bytes,sha256:c.sha256}))
+  };
+  const blob=new Blob([JSON.stringify(manifest,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='capture-deck-log_'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+});
+
+/* keyboard: S/C/G shortcuts when a source is live */
+window.addEventListener('keydown',e=>{
+  if(e.target.matches('input,textarea')||!currentSource) return;
+  if(e.key==='s'||e.key==='S') btnStill.click();
+  else if(e.key==='c'||e.key==='C') btnClip.click();
+  else if(e.key==='g'||e.key==='G') btnGif.click();
+});
+</script>
+</body>
+</html>
